@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
-<title>Pixlet v5.0</title>
+<title>Pixlet v5.2</title>
 <link rel="icon" type="image/png" sizes="32x32" href="favicon.png">
 <link rel="manifest" href="manifest.json">
 <style>
@@ -47,7 +47,7 @@ header .title{min-width:0;padding-left:6px;text-align:left;font-weight:700;white
     linear-gradient(45deg,#999 25%,#ddd 25%) 6px -6px/12px 12px;
 }
 .swatch span{position:absolute;right:5px;bottom:2px;font-size:10px;text-shadow:0 1px 2px #000}
-#tools{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+#tools{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
 .tool.active{outline:2px solid var(--accent);background:#2e3c54}
 #shapeModeSheet button.active{outline:2px solid var(--accent)}
 #selectionSize{position:absolute;top:8px;left:8px;padding:4px 8px;border-radius:6px;background:#000c;font-size:12px;pointer-events:none}
@@ -106,6 +106,37 @@ hr{border:0;border-top:1px solid #343b48;margin:14px 0}
 @media (min-width:700px){
  #app{max-width:520px;margin:auto}
 }
+
+#framebar[hidden],#bottomControls.swapping #modes{display:none}
+#modes{display:grid;grid-template-columns:1fr 1fr 1fr 44px 44px;gap:5px;margin-top:7px}
+#modes button{font-size:14px;font-weight:600;padding:0}
+#modes .icon{font-size:21px}
+#modes [aria-pressed=true]{background:var(--accent);color:#0c1b32}
+#animationToggle[aria-pressed=true]{background:#294269;color:#cde4ff;box-shadow:inset 0 0 0 1px var(--accent)}
+#tools button{padding:0;min-height:44px}
+#tools .active span{color:#d9eaff}
+#bottomControls{--panelHeight:204px;min-height:0}
+#normalControls,#selbar{height:var(--panelHeight)}
+#paletteSwapControls{height:calc(var(--panelHeight) + 51px)}
+#bottomControls.selecting,#bottomControls.swapping{height:auto}
+#selectionHint{grid-column:1/-1;text-align:center;margin:0 0 6px;color:#bdcce1;font-size:13px}
+#selbar button:disabled{opacity:.4}
+#saveWarning{position:absolute;top:6px;right:6px;padding:6px;background:#741e29;border-radius:6px;font-size:12px;pointer-events:none}
+@media(max-height:650px){
+ #bottomControls{--panelHeight:168px}
+ #tools button,#layers button,.swatch,#selbar button,#modes button{min-height:36px;height:36px}
+ #tools button{line-height:15px}
+ #normalControls{gap:5px}
+ #paletteSwapControls{gap:3px;height:calc(var(--panelHeight) + 43px)}
+ #paletteSwapControls button{min-height:34px}
+ #paletteSwapControls .row{font-size:13px}
+}
+@media(max-height:480px){
+ #app{gap:3px;padding-block:3px}
+ #framebar button,header button{min-height:30px}
+ #modes{margin-top:4px}
+ #paletteSwapControls{height:calc(var(--panelHeight) + 40px)}
+}
 </style>
 </head>
 <body>
@@ -116,7 +147,7 @@ hr{border:0;border-top:1px solid #343b48;margin:14px 0}
   <span id="canvasSize" aria-label="キャンバスサイズ">16×16</span>
 </header>
 
-<div id="framebar">
+<div id="framebar" hidden>
   <button id="prevFrame">◀</button>
   <div id="frameInfo">1 / 1</div>
   <button id="nextFrame">▶</button>
@@ -127,7 +158,7 @@ hr{border:0;border-top:1px solid #343b48;margin:14px 0}
 </div>
 
 <div id="canvasWrap">
-  <canvas id="view"></canvas>
+  <canvas id="view"></canvas><span id="saveWarning" role="alert" hidden>保存失敗・TXTで保存してください</span>
   <div id="selectionSize" role="status" hidden></div>
   <div id="crosshair"></div>
 </div>
@@ -145,7 +176,8 @@ hr{border:0;border-top:1px solid #343b48;margin:14px 0}
   </div>
 </div>
 <div id="selbar" class="selbar">
-  <button id="flipSel">↔</button>
+  <p id="selectionHint">ドラッグで範囲を選択</p>
+  <button id="flipSel">左右反転</button>
   <button id="copySel">複製</button>
   <button id="cutSel">切取</button>
   <button id="pasteSel">貼付</button>
@@ -157,7 +189,7 @@ hr{border:0;border-top:1px solid #343b48;margin:14px 0}
     <button id="moveSelDown" aria-label="選択範囲を下へ1px移動">↓</button>
     <button id="moveSelRight" aria-label="選択範囲を右へ1px移動">→</button>
   </div>
-  <button id="exitSelection">選択ツールを終了</button>
+
 </div>
 
 <div id="normalControls">
@@ -165,13 +197,10 @@ hr{border:0;border-top:1px solid #343b48;margin:14px 0}
 
 <div id="tools">
   <button class="tool active" data-tool="pen">✎<br><span class="small">ペン</span></button>
-  <button class="tool" data-tool="pick">◉<br><span class="small">スポイト</span></button>
   <button class="tool" data-tool="fill">▣<br><span class="small">塗り</span></button>
-  <button class="tool" data-tool="select">▢<br><span class="small">選択</span></button>
+
   <button class="tool" data-tool="line">╱<br><span class="small">直線</span></button>
   <button id="shapeTool" class="tool" data-tool="shape"><span id="shapeIcon">□</span><br><span class="small">図形</span></button>
-  <button id="undoBtn" class="icon">↶</button>
-  <button id="redoBtn" class="icon">↷</button>
 </div>
 
 <div id="layers">
@@ -180,6 +209,13 @@ hr{border:0;border-top:1px solid #343b48;margin:14px 0}
   <button class="layer" data-layer="2"><span class="vis">●</span> FG</button>
 </div>
 </div>
+<nav id="modes" aria-label="編集モードと履歴">
+  <button id="drawMode" aria-pressed="true">描画</button>
+  <button id="selectMode" aria-pressed="false">選択</button>
+  <button id="animationToggle" aria-controls="framebar" aria-pressed="false">アニメ</button>
+  <button id="undoBtn" class="icon" aria-label="元に戻す">↶</button>
+  <button id="redoBtn" class="icon" aria-label="やり直す">↷</button>
+</nav>
 </div>
 </div>
 
@@ -234,7 +270,7 @@ hr{border:0;border-top:1px solid #343b48;margin:14px 0}
   </div>
   <hr>
   <button id="newCanvasBtn" style="width:100%">新規キャンバス</button>
-  <p class="small">自動保存: localStorage。パレットは0番が透明固定、1〜16番が編集可能です。</p>
+  <p class="small">自動保存: localStorage。0番で透明色に切り替え、もう一度押すと元の色に戻ります。1〜16番は編集可能です。キャンバス長押しで色を取得できます。</p>
   <button class="closeSheet" style="width:100%">閉じる</button>
 </div>
 
@@ -477,7 +513,7 @@ document.addEventListener("contextmenu",e=>{
   if(e.target.closest?.("button,#projectTitle,#frameInfo"))e.preventDefault();
 });
 
-const PIXLET_VERSION = "v5.0";
+const PIXLET_VERSION = "v5.2";
 document.title = `Pixlet ${PIXLET_VERSION}`;
 
 const SAVE_DATA_VERSION = 2;
@@ -516,7 +552,7 @@ const PALETTE_PRESETS = [
 const DEFAULT = {
   version:SAVE_DATA_VERSION,projectName:"untitled",width:16,height:16,
   palette:["transparent",...PALETTE_PRESETS[0].colors],
-  frames:[], activeFrame:0, activeLayer:1, activeColor:1,
+  frames:[], activeFrame:0, activeLayer:1, activeColor:1, lastOpaque:1,
   loopStart:null,loopEnd:null,
   layerVisible:[true,true,true]
 };
@@ -577,6 +613,7 @@ function normalizeLoaded(obj){
   obj.activeFrame = validIndex(obj.activeFrame,obj.frames.length,0);
   obj.activeLayer = validIndex(obj.activeLayer,3,1);
   obj.activeColor = validIndex(obj.activeColor,originalPaletteSize,1);
+  obj.lastOpaque=obj.activeColor || validIndex(obj.lastOpaque,originalPaletteSize,1) || 1;
   obj.palette = ["transparent",...colors];
   if(!Array.isArray(obj.layerVisible) || obj.layerVisible.length!==3 ||
      !obj.layerVisible.every(value=>typeof value==="boolean")) obj.layerVisible=[true,true,true];
@@ -592,14 +629,26 @@ function serialize(){
     version:SAVE_DATA_VERSION,projectName:state.projectName,
     width:state.width,height:state.height,palette:state.palette,
     frames:state.frames.map(f=>({layers:f.layers.map(a=>Array.from(a))})),
-    activeFrame:state.activeFrame,activeLayer:state.activeLayer,activeColor:state.activeColor,
+    activeFrame:state.activeFrame,activeLayer:state.activeLayer,activeColor:state.activeColor,lastOpaque:state.lastOpaque,
     loopStart:state.loopStart,loopEnd:state.loopEnd,
     layerVisible:state.layerVisible
   };
 }
-function saveLocal(){
-  try{ localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(serialize())); }catch(e){}
+let saveTimer=null;
+function flushSave(){
+  if(saveTimer===null)return;
+  clearTimeout(saveTimer);
+  saveTimer=null;
+  try{
+    localStorage.setItem(LOCAL_STORAGE_KEY,JSON.stringify(serialize()));
+    $("#saveWarning").hidden=true;
+  }catch(e){$("#saveWarning").hidden=false;}
 }
+function saveLocal(){
+  if(saveTimer===null)saveTimer=setTimeout(flushSave,120);
+}
+addEventListener("pagehide",flushSave);
+document.addEventListener("visibilitychange",()=>{if(document.hidden)flushSave()});
 function loadLocal(){
   try{
     const x=localStorage.getItem(LOCAL_STORAGE_KEY);
@@ -624,8 +673,21 @@ function setCenterLineVisible(visible){
   syncCenterLineButton();
   render();
 }
+// Share unchanged typed arrays between immutable snapshots. Restore into a writable copy.
+function snapshot(previous){
+  const frames=state.frames.map((frame,i)=>({layers:frame.layers.map((pixels,j)=>{
+    const prior=previous?.frames[i]?.layers[j];
+    if(prior?.length===pixels.length){
+      let k=0;
+      while(k<pixels.length && pixels[k]===prior[k])k++;
+      if(k===pixels.length)return prior;
+    }
+    return pixels.slice();
+  })}));
+  return {...state,palette:state.palette.slice(),layerVisible:state.layerVisible.slice(),frames};
+}
 function pushUndo(){
-  undo.push(JSON.stringify(serialize()));
+  undo.push(snapshot(undo.at(-1)));
   if(undo.length>40) undo.shift();
   redo.length=0;
 }
@@ -640,7 +702,7 @@ function replaceProjectState(nextState,fitView=true){
   finishProjectStateChange(fitView);
 }
 function restore(raw){
-  const nextState=normalizeLoaded(JSON.parse(raw));
+  const nextState=structuredClone(raw);
   // Editing history must not reset a zoomed or panned view unless the canvas size changes.
   const sizeChanged=nextState.width!==state.width || nextState.height!==state.height;
   replaceProjectState(nextState,sizeChanged);
@@ -807,11 +869,33 @@ function askPaletteConfirmation(title,message,label,action){
   $("#paletteConfirmDo").onclick=action;
   openSheet("#paletteConfirmSheet");
 }
+function paletteMap(source,target,used){
+  const next=target.map(c=>c.toUpperCase());
+  const map=source.map((c,i)=>next[i]===c.toUpperCase()?i:next.indexOf(c.toUpperCase()));
+  // Reserve exact matches before assigning colors that must change.
+  const taken=new Set([0,...used.map(i=>map[i]).filter(i=>i>0)]);
+  for(const i of used)if(map[i]<0 && !taken.has(i)){map[i]=i;taken.add(i);}
+  for(const i of used)if(map[i]<0){
+    map[i]=next.findIndex((_,j)=>!taken.has(j));
+    taken.add(map[i]);
+  }
+  return map.map((j,i)=>j<0?i:j);
+}
 function applyPalette(palette){
-  askPaletteConfirmation("パレットを変更", "パレットを変更すると、現在の作品の色も変わります。このパレットに変更しますか？", "変更する",()=>{
+  askPaletteConfirmation("パレットを変更", "全フレーム・全レイヤーで、変更先にもある色を維持します。ない色は同じ番号の色に、番号が重なる場合は空き番号の色に変更します。", "変更する",()=>{
     const next=["transparent",...palette.colors];
     if(next.some((color,i)=>color.toUpperCase()!==state.palette[i].toUpperCase())){
       pushUndo();
+      const buffers=state.frames.flatMap(f=>f.layers);
+      for(const pixels of [selection?.buffer,selection?.background,selectionDrag?.layer,selectionDrag?.background]){
+        if(pixels)buffers.push(pixels);
+      }
+      const used=new Set();
+      for(const pixels of buffers)for(const i of pixels)if(i)used.add(i);
+      const map=paletteMap(state.palette,next,[...used].sort((a,b)=>a-b));
+      for(const pixels of buffers)for(let i=0;i<pixels.length;i++)pixels[i]=map[pixels[i]];
+      state.activeColor=map[state.activeColor];
+      state.lastOpaque=map[state.lastOpaque];
       state.palette=next;
       saveLocal();
       syncUI();
@@ -1053,7 +1137,7 @@ function render(){
 
   drawCanvasBackground();
 
-  if(onion && !playing && state.activeFrame>0) drawComposite(state.activeFrame-1,.2,"#ff6f6f");
+  if(onion && !$("#framebar").hidden && !playing && state.activeFrame>0) drawComposite(state.activeFrame-1,.2,"#ff6f6f");
   drawComposite(state.activeFrame,1,null,shapeDraft?getShapePixels(shapeDraft):null);
 
   drawCanvasGrid();
@@ -1184,7 +1268,6 @@ function outlineActiveLayer(){
 function beginAction(cell){
   if(!cell)return;
   if(tool==="pen"){pushUndo();drawing=true;setPixel(cell.x,cell.y,state.activeColor);lastCell=cell;}
-  else if(tool==="pick"){state.activeColor=getTopColor(cell.x,cell.y);syncUI();}
   else if(tool==="fill"){pushUndo();flood(cell.x,cell.y,state.activeColor);saveLocal();}
   else if(tool==="line" || tool==="shape")shapeDraft={tool,start:cell,end:cell,kind:shapeKind,filled:tool==="shape" && shapeFilled};
   else if(tool==="select"){
@@ -1240,7 +1323,6 @@ function moveAction(cell){
         selection.x=selectionDrag.startX+dx;
         selection.y=selectionDrag.startY+dy;
         drawSelectionBuffer();
-        saveLocal();
       }
     } else if(selectStart){
       const x=Math.min(selectStart.x,cell.x),y=Math.min(selectStart.y,cell.y);
@@ -1400,9 +1482,14 @@ function resetTransientEditState(){
   longPressTriggered=false;
   cancelCanvasLongPress();
 }
+function chooseColor(index){
+  state.activeColor=index;
+  if(index!==0)state.lastOpaque=index;
+  saveLocal();
+}
 function pickAtCell(cell){
   if(!cell)return;
-  state.activeColor=getTopColor(cell.x,cell.y);
+  chooseColor(getTopColor(cell.x,cell.y));
   navigator.vibrate?.(20);
   syncUI();
   toast(`色 ${state.activeColor} を取得`);
@@ -1463,7 +1550,7 @@ wrap.addEventListener("pointerdown",e=>{
   if(pointers.size===2){
     cancelCanvasLongPress();
     pendingPointer=null;
-    resetDrawingState();
+    endAction(false);
     const ps=[...pointers.values()];
     const mid={x:(ps[0].x+ps[1].x)/2,y:(ps[0].y+ps[1].y)/2};
     pinchStart={
@@ -1607,7 +1694,6 @@ function startPlaybackTimer(){
       ? (state.activeFrame<state.loopStart || state.activeFrame>=state.loopEnd ? state.loopStart : state.activeFrame+1)
       : (state.activeFrame+1)%state.frames.length;
     $("#frameInfo").textContent=`${state.activeFrame+1} / ${state.frames.length}`;
-    renderFrameGrid();
     render();
   },PLAY_SPEEDS[playSpeedIndex].ms);
 }
@@ -1770,7 +1856,9 @@ function syncSelectionControls(){
   ["moveSelLeft","moveSelUp","moveSelDown","moveSelRight"].forEach(id=>$("#"+id).disabled=!selection);
   $("#clearSel").hidden=!selection;
   $("#selectionMoves").hidden=!selection;
-  $("#exitSelection").hidden=!!selection;
+  $("#selectionHint").textContent=selection?"範囲内をドラッグで移動・矢印で1pxずつ移動":"ドラッグで範囲を選択";
+  $("#drawMode").setAttribute("aria-pressed",String(!visible));
+  $("#selectMode").setAttribute("aria-pressed",String(visible));
   $("#pasteSel").disabled=!selectionClipboard;
   if(bar.classList.contains("show")===visible)return;
   $("#bottomControls").classList.toggle("selecting",visible);
@@ -1844,8 +1932,14 @@ function renderPalette(){
     const b=document.createElement("button"); b.className="swatch"+(i===0?" transparent":"")+(i===state.activeColor?" active":"");
     if(i>0)b.style.background=c;
     b.innerHTML=`<span>${i}</span>`;
+    b.setAttribute("aria-pressed",String(i===state.activeColor));
+    if(i===0){
+      b.title=state.activeColor===0?`${state.lastOpaque}番の色に戻す`:"透明色に切り替え";
+      b.setAttribute("aria-label",b.title);
+    }
     registerDoubleTap(b,`palette-${i}`,()=>{
-      state.activeColor=i;saveLocal();renderPalette();
+      chooseColor(i===0 && state.activeColor===0 ? state.lastOpaque : i);
+      renderPalette();
     },()=>{if(i>0)openColor(i)});
     p.appendChild(b);
   });
@@ -1958,6 +2052,7 @@ function openSheet(id){
   closeSheets();
   $("#bottomControls").classList.remove("swapping");
   $(id).classList.add("open");
+  if(id==="#framesSheet"){showAnimation(true);renderFrameGrid();}
 }
 function closeSheets(){$$(".sheet").forEach(s=>s.classList.remove("open"))}
 function openProjectNameSheet(){
@@ -2106,10 +2201,11 @@ $("#speedBtn").onclick=()=>{
   if(playing)startPlaybackTimer();
   toast(`再生速度: ${PLAY_SPEEDS[playSpeedIndex].label}`);
 };
-$("#undoBtn").onclick=()=>{if(!undo.length)return;redo.push(JSON.stringify(serialize()));restore(undo.pop())};
-$("#redoBtn").onclick=()=>{if(!redo.length)return;undo.push(JSON.stringify(serialize()));restore(redo.pop())};
+$("#undoBtn").onclick=()=>{if(!undo.length)return;redo.push(snapshot(redo.at(-1)));restore(undo.pop())};
+$("#redoBtn").onclick=()=>{if(!redo.length)return;undo.push(snapshot(undo.at(-1)));restore(redo.pop())};
 
 function renderFrameGrid(){
+  if(!$("#framesSheet").classList.contains("open"))return;
   const g=$("#framesGrid"); if(!g)return; g.innerHTML="";
   state.frames.forEach((f,i)=>{
     const inLoop=hasLoopRange() && i>=state.loopStart && i<=state.loopEnd;
@@ -2143,6 +2239,7 @@ function copySelection(){
   if(!selection)return;
   const buf=ensureSelectionBuffer();
   selectionClipboard={
+    palette:state.palette.slice(),
     w:selection.w,
     h:selection.h,
     buffer:Uint8Array.from(buf),
@@ -2158,6 +2255,7 @@ function cutSelection(){
   pushUndo();
   const buf=ensureSelectionBuffer();
   selectionClipboard={
+    palette:state.palette.slice(),
     w:selection.w,
     h:selection.h,
     buffer:Uint8Array.from(buf),
@@ -2178,6 +2276,8 @@ function pasteSelection(){
   // Commit any existing selection in place. This snapshot excludes the new copy
   // and must remain unchanged while that copy is moved, even across multiple drags.
   const background=Uint8Array.from(state.frames[state.activeFrame].layers[state.activeLayer]);
+  const indices=[...new Set(selectionClipboard.buffer)].filter(Boolean).sort((a,b)=>a-b);
+  const map=paletteMap(selectionClipboard.palette,state.palette,indices);
   const baseX = selection ? selection.x : selectionClipboard.x;
   const baseY = selection ? selection.y : selectionClipboard.y;
   selection={
@@ -2185,7 +2285,7 @@ function pasteSelection(){
     y:baseY,
     w:selectionClipboard.w,
     h:selectionClipboard.h,
-    buffer:Uint8Array.from(selectionClipboard.buffer),
+    buffer:selectionClipboard.buffer.map(i=>map[i]),
     background
   };
   drawSelectionBuffer();
@@ -2204,7 +2304,29 @@ $("#moveSelLeft").onclick=()=>moveSelection(-1,0);
 $("#moveSelUp").onclick=()=>moveSelection(0,-1);
 $("#moveSelDown").onclick=()=>moveSelection(0,1);
 $("#moveSelRight").onclick=()=>moveSelection(1,0);
-$("#exitSelection").onclick=()=>setTool("pen");
+let lastDrawingTool="pen";
+$("#selectMode").onclick=()=>{
+  if(tool==="select")return;
+  lastDrawingTool=tool;
+  setTool("select");
+};
+$("#drawMode").onclick=()=>{if(tool==="select")setTool(lastDrawingTool)};
+function showAnimation(show){
+  const bar=$("#framebar");
+  if(bar.hidden===!show)return;
+  const oldHeight=wrap.clientHeight;
+  const fitted=state.height*zoom<=oldHeight && state.width*zoom<=wrap.clientWidth &&
+    Math.abs(offsetY*2+state.height*zoom-oldHeight)<3 && Math.abs(offsetX*2+state.width*zoom-wrap.clientWidth)<3;
+  bar.hidden=!show;
+  $("#animationToggle").setAttribute("aria-pressed",String(show));
+  if(!show)stopPlayback();
+  if(fitted)fitEntireCanvas();
+  else {resizeCanvasViewport();offsetY+=(wrap.clientHeight-oldHeight)/2;}
+  render();
+}
+$("#animationToggle").onclick=()=>showAnimation($("#framebar").hidden);
+if(state.frames.length>1)showAnimation(true);
+new ResizeObserver(()=>{resizeCanvasViewport();render()}).observe(wrap);
 
 function compositeToCanvas(frameIndex, scale=1){
   const out=document.createElement("canvas");out.width=state.width*scale;out.height=state.height*scale;
@@ -2560,6 +2682,7 @@ function importPng(request,reduceColors=false){
     state.activeLayer=1;
     state.layerVisible=DEFAULT.layerVisible.slice();
     state.activeColor=palette.length>1?1:0;
+    state.lastOpaque=1;
     state.projectName=a.fileName.replace(/\.png$/i,"");
     finishProjectStateChange();
     closeSheets();
@@ -2596,6 +2719,7 @@ $("#resizeBtn").onclick=()=>{
   state.activeFrame=0;
   state.activeLayer=DEFAULT.activeLayer;
   state.activeColor=DEFAULT.activeColor;
+  state.lastOpaque=DEFAULT.lastOpaque;
   state.layerVisible=DEFAULT.layerVisible.slice();
   state.loopStart=null;
   state.loopEnd=null;
